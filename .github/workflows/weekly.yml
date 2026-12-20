@@ -2,8 +2,17 @@ name: Rebuild attack index
 
 on:
   schedule:
-    - cron: '17 4 * * 1'   # Mondays 04:17 UTC
+    # Several entries: scheduled runs are often skipped by GitHub.
+    - cron: '17 4 * * 1'
+    - cron: '43 9 * * 2'
+    - cron: '11 15 * * 4'
+    - cron: '37 20 * * 6'
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'Commit even if only the date/source commit changed'
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -28,10 +37,17 @@ jobs:
       - name: Build index
         run: python3 build_attack_index.py "$RUNNER_TEMP/cards-database" attack_index.json
 
-      - name: Commit if changed
+      - name: Commit if cards or attacks changed
+        env:
+          FORCE: ${{ inputs.force }}
         run: |
-          if git diff --quiet -- attack_index.json; then
-            echo "No change."
+          if [ "$FORCE" != "true" ] && python3 -c "
+          import json, subprocess, sys
+          old = json.loads(subprocess.run(['git', 'show', 'HEAD:attack_index.json'], capture_output=True, text=True, check=True).stdout)
+          new = json.load(open('attack_index.json', encoding='utf-8'))
+          sys.exit(0 if (old['cards'], old['attacks']) == (new['cards'], new['attacks']) else 1)
+          "; then
+            echo "No data change."
             exit 0
           fi
           git config user.name "github-actions[bot]"
