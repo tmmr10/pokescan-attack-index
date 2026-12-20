@@ -1,0 +1,41 @@
+name: Rebuild attack index
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'   # Mondays 04:17 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: rebuild
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+
+      - name: Fetch TCGdex card database (read as text only)
+        run: git clone --depth 1 --quiet https://github.com/tcgdex/cards-database.git "$RUNNER_TEMP/cards-database"
+
+      - name: Build index
+        run: python3 build_attack_index.py "$RUNNER_TEMP/cards-database" attack_index.json
+
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- attack_index.json; then
+            echo "No change."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add attack_index.json
+          git commit -m "Rebuild attack index"
+          git push
